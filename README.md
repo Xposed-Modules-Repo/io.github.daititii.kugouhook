@@ -1,11 +1,131 @@
-# KugouHook · 酷狗音乐去广告
+# KugouHook
 
-适用于酷狗音乐 Android 客户端（`com.kugou.android`）的 LSPosed 模块。隐藏开屏、搜索首页和「我的」页的广告或运营位，以及部分会员推广提示。不改变会员状态、试听时长或播放权限。
+面向酷狗音乐 Android 客户端的 LSPosed 模块，用于隐藏广告和会员促销提示。
 
-## 兼容性与安装
+## 功能
 
-- 已在酷狗音乐 20.6.4（20649）、Android 16、LSPosed Modern API 102 的环境中验证加载。
-- 从 [Releases](https://github.com/Xposed-Modules-Repo/io.github.daititii.kugouhook/releases) 下载 APK。在 LSPosed 启用模块，只勾选酷狗音乐，然后强制停止并重新打开酷狗音乐。
-- v0.1.2 起包名为 `io.github.daititii.kugouhook`。如果装过旧包 `dev.kugou.kugouhook`，请先禁用或卸载旧模块，再启用新模块并重新勾选作用域。无需卸载酷狗音乐。
+- 推荐流内嵌广告卡与竞品 banner
+- 开屏运营推广（「运营推广」全屏卡片，含上滑/摇一摇等互动形态）
+- 「我的」页顶部动态运营 banner（"免费领会员"那条）
+- 搜索首页视频广告（保留搜索历史、热搜榜和正常搜索结果）
+- 「我的」页会员中心、金币中心卡片，以及顶部下拉弹出金币中心引导动画的入口
+- 推荐页和「我的」页昵称旁的音乐、听书会员标
+- 推荐页顶部的运营推广位（运营商积分兑会员、「免费领会员」等文案）
+- 歌曲评论页信息流里的广告卡（带「广告」角标的下载推广）
+- 播放页三个广告位（播放卡片、顶部气泡、手机直播卡片）
+- 播放队列里的会员歌曲推广横幅
+- 自动购买会员弹窗
+- 迷你播放栏的试听提示
+- 歌单页两条付费推广（头部运营条、会员歌曲提示条）
+- 蓝牙耳机连接后的会员促销弹窗
+- 推荐页顶栏的网赚 icon 广告
+- 「我的」页顶栏装扮位的运营素材（会顶替原生图标，例如赛事奖杯图）
+- 迷你播放栏上方的免费听 / 会员引导条
+- 播放页右侧的免费听悬浮挂件（含关闭按钮、拖动与点击）
+- 播放页「更多」菜单顶部的免费听提示条
 
-[源码与问题反馈](https://github.com/daititii/KugouHook) · [上游发行版](https://github.com/daititii/KugouHook/releases)
+播放行为不变：会员歌曲仍按酷狗原有逻辑试听或跳转。
+
+## 可选：免费听「按需补时长」
+
+「免费听模式」里有个「点击浏览 N 秒领时长」的日任务。它的 5 秒门槛写在 H5 页面的 JS 里，
+Java 侧没有可 hook 的入口；但**发奖调用本身是纯 Java 的**，所以这一项绕开了广告播放，
+直接调宿主自己的发奖方法。原理和维护须知见 [docs/ARCHITECTURE.md](https://github.com/daititii/KugouHook/blob/main/docs/ARCHITECTURE.md)。
+
+默认**关闭**，因为它会消耗账号的每日领取次数。想开就在
+`/data/data/com.kugou.android/cache/kugouhook.flags` 里加一行：
+
+```
+reward.autoClaim=1
+```
+
+行为：剩余免费听时长低于 **0.5 小时**时，自动补 **3 小时**；一次枯水期只补一次，
+失败冷却 10 分钟，次数用尽或服务端不允许时自动停手。
+
+次数上限（`number=10`）和每天是否重置都由服务端下发，模块只读不猜。
+
+## 兼容范围
+
+| 项目 | 内容 |
+|---|---|
+| 适配版本 | 酷狗音乐 `com.kugou.android` v20.6.4（versionCode 20649）与 v20.8.8（versionCode 20889） |
+| 其他版本 | 部分规则可能失效。失效的规则会被单独跳过并写进日志，其余照常生效 |
+| Android | 8.0（API 26）及以上，仅 `arm64-v8a` |
+| LSPosed | Modern API 102 及以上 |
+| 作用域 | `com.kugou.android` |
+| 模块包名 | `io.github.daititii.kugouhook` |
+
+20.8.8 上，会员促销相关规则不再依赖具体控件 ID，而是按「唯一签名 / 全 DEX 唯一字符串 /
+结构字段」解析目标，所以上面两个版本的界面效果一致（20.6.4 走已审计的精确符号，20.8.8 走
+结构解析 + 逐版本资源 ID）。再往后的新版本属于「部分规则可能失效」这一档：哪条没解析到，
+日志里的 `install summary` 会写清楚，其余照常。
+
+## 安装
+
+1. 安装并启用 LSPosed（需支持 Modern API 102）
+2. 安装 Release 里的 `app-release.apk`
+3. 在 LSPosed 中启用本模块，勾选作用域 `com.kugou.android`
+4. 强制停止酷狗音乐后重新打开
+
+## 排查
+
+看不到效果时，先确认模块是否真的装上了。日志需要 root：
+
+```bash
+adb shell su -c 'cat /data/data/com.kugou.android/cache/kugouhook.log'
+```
+
+先找 `KugouHook start (pid=...)` 定位本次启动，再看 `install summary`：
+`skipped` 里列出的规则就是这次没装上的。想知道每条规则是否真的被调用：
+
+```bash
+adb shell su -c 'touch /data/data/com.kugou.android/cache/kugouhook.audit'
+```
+
+再冷启动一次，日志里会出现 `hook hit`。
+
+`cache/kugouhook.flags` 是运行期开关文件（`key=1` 为开，`#` 开头是注释），
+改完不需要重新打包，冷启动即生效。可用键：`reward.autoClaim`（见上文，默认关）、
+`ui.probe` / `reward.probe`（观测探针，只打印不改行为，默认关）。
+
+还有一个只给排查用的键 `hooks.off`，值是逗号分隔的 hook id，命中的规则不安装：
+
+```
+hooks.off=vip.ui.feeBanner,play.card.ads   # 只关这几条
+hooks.off=*                                # 全关，等效于模块没装
+```
+
+被它关掉的规则会在 `install summary` 里单独记成 `off=[...]`，不和「目标找不到」的
+`skipped` 混在一起——后者才代表宿主升级后真的破了。
+
+## 构建
+
+需要 JDK 17+ 与 Android SDK 35：
+
+```bash
+./gradlew :app:assembleDebug      # 不混淆，装机调试用
+./gradlew :app:assembleRelease    # R8 混淆 + 资源收缩，发布用
+```
+
+发布流程、签名配置和版本号约定见 [AGENTS.md](https://github.com/daititii/KugouHook/blob/main/AGENTS.md)，
+同步到 LSPosed 模块仓库的步骤见 [docs/RELEASING.md](https://github.com/daititii/KugouHook/blob/main/docs/RELEASING.md)。
+
+## 已知未处理
+
+播放页贴片、播放页底部横幅、「我的」页遮罩广告。这几处数据源各不相同，
+需要各自单独分析，不能用同一条规则通吃。
+
+## 致谢
+
+架构（`HookManager` 的逐条隔离与记账、`ClassResolver`、建议性版本门禁）以及
+`ApkVersion.kt` 的 AXML manifest 解析移植自 [FanqieHook](https://github.com/afwfv/FanqieHook)（MIT），
+已在 [LICENSE](https://github.com/daititii/KugouHook/blob/main/LICENSE) 保留原作者版权声明。
+
+## 免责声明
+
+仅供学习研究。绕过广告可能违反酷狗音乐《用户协议》，安装使用前请自行评估账号风险。
+本项目不分发宿主 APK，也不修改宿主安装包。
+
+---
+
+[源码与问题反馈](https://github.com/daititii/KugouHook) · [上游发行版](https://github.com/daititii/KugouHook/releases) · [镜像发行版](https://github.com/Xposed-Modules-Repo/io.github.daititii.kugouhook/releases)
